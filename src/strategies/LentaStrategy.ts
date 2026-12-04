@@ -216,19 +216,21 @@ export class LentaStrategy extends ParserStrategy {
     }
     if (belowStock) {
       if (footer.lastElementChild !== badge) footer.append(badge);
-      this.fitBasketRecommendations(footer);
+      this.fitProductSlider(cardEl);
     } else if (priceBlock.nextElementSibling !== badge) {
       priceBlock.after(badge);
     }
   }
 
-  private fitBasketRecommendations(footer: Element): void {
-    const wrapper = footer.closest<HTMLElement>("lu-cart-page lu-recommended-products lu-products-slider-wrapper");
-    const block = footer.closest<HTMLElement>("lu-products-slider-wrapper > .slider-block");
-    if (wrapper && block && wrapper.contains(block) && wrapper.style.maxHeight !== "none") {
-      // The site's fixed carousel height clips the extra line below the stock.
-      wrapper.style.maxHeight = "none";
-      block.style.height = "auto";
-    }
+  private fitProductSlider(cardEl: Element): void {
+    const slider = cardEl.closest("lu-products-slider-wrapper > .slider-block > lu-products-slider");
+    const block = slider?.parentElement;
+    const wrapper = block?.parentElement;
+    if (!block || !wrapper || !(cardEl instanceof HTMLElement)) return;
+
+    // Both the carousel and the card need room for the badge below the stock.
+    if (wrapper.style.maxHeight !== "none") wrapper.style.maxHeight = "none";
+    if (block.style.height !== "auto") block.style.height = "auto";
+    if (cardEl.style.height !== "auto") cardEl.style.height = "auto";
   }
 }

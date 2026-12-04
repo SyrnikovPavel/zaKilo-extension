@@ -120,18 +120,22 @@ describe("LentaStrategy via BaseParser.runAll", () => {
     expect(stock.nextElementSibling?.textContent).toBe(counter ? "610\u2009₽/1 кг" : "105\u2009₽/1 кг");
   });
 
-  it("lets the cart recommendation carousel grow without resizing another carousel", () => {
+  it.each(["lu-cart-page", "main"])("lets the carousel and its product cards grow in %s", (parent) => {
     const slider = `<lu-products-slider-wrapper><div class="slider-block">
       <lu-products-slider>${loadTestCard("lenta", "catalog-in-basket").html}</lu-products-slider>
     </div></lu-products-slider-wrapper>`;
-    document.body.innerHTML = `<lu-cart-page><lu-recommended-products>${slider}</lu-recommended-products></lu-cart-page>
-      <lu-recommended-products>${slider}</lu-recommended-products>`;
+    document.body.innerHTML = `<${parent}><lu-recommended-products>${slider}</lu-recommended-products></${parent}>
+      <lu-products-slider-wrapper><div class="slider-block"><lu-products-slider></lu-products-slider></div></lu-products-slider-wrapper>
+      ${loadTestCard("lenta", "catalog-in-basket").html}`;
     parser.runAll("test");
 
-    const [basket, other] = document.querySelectorAll<HTMLElement>("lu-products-slider-wrapper");
-    expect(basket.style.maxHeight).toBe("none");
-    expect(basket.querySelector<HTMLElement>(".slider-block")?.style.height).toBe("auto");
+    const [carousel, other] = document.querySelectorAll<HTMLElement>("lu-products-slider-wrapper");
+    expect(carousel.style.maxHeight).toBe("none");
+    expect(carousel.querySelector<HTMLElement>(".slider-block")?.style.height).toBe("auto");
+    expect(carousel.querySelector<HTMLElement>(".product-card")?.style.height).toBe("auto");
+    expect(carousel.querySelector<HTMLElement>("lu-products-slider")?.style.overflow).toBe("");
     expect(other.style.maxHeight).toBe("");
+    expect(document.querySelector<HTMLElement>("body > .product-card")?.style.height).toBe("");
   });
 
   it("keeps the catalog badge below the stock when the counter replaces the main price", () => {

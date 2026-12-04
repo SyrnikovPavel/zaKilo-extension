@@ -1,0 +1,6 @@
+{
+  "name": "basket row reads Latin liters from the product package",
+  "html": "<div class=\"card\" automation-id=\"cart-goods-card\"><lu-cart-item-card-description class=\"is-desktop\"><a class=\"product-link\"><lu-product-card-name automation-id=\"cart-product-name\"><div class=\"product-name\">Напиток Дюшес, <span>1.5L</span></div></lu-product-card-name></a><span class=\"price-per-unit\">53,99 ₽ за шт</span></lu-cart-item-card-description><lu-cart-item-card-quantity-and-price><div class=\"pricing\"><lu-cart-item-price automation-id=\"product-prices\"><div class=\"item__price\"><span>53,99 ₽</span></div></lu-cart-item-price></div></lu-cart-item-card-quantity-and-price></div>",
+  "expectedParsedPrice": 53.99,
+  "expectedUnitPrice": "36 ₽/1 л"
+}

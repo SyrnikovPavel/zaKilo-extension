@@ -1,7 +1,7 @@
 import { BaseParser } from "@/core/BaseParser";
 import { LentaStrategy } from "@/strategies";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadAllTestCards } from "../__test_data__/loadTestData";
+import { loadAllTestCards, loadTestCard } from "../__test_data__/loadTestData";
 
 const unitPrice = '[data-testid="unit-price"]';
 const productPrice = '[automation-id="product-price"]';
@@ -74,9 +74,88 @@ describe("LentaStrategy via BaseParser.runAll", () => {
 
     parser.runAll("fixture");
 
+    expect(card?.querySelector(unitPrice)?.textContent).toBe(expectedUnitPrice);
     expect(strategy.parsePrice(card)).toBe(expectedParsedPrice);
-    expect(card.querySelector(unitPrice)?.textContent).toBe(expectedUnitPrice);
     expect(document.querySelectorAll(unitPrice)).toHaveLength(1);
+  });
+
+  it.each(["кг", "1 кг."])("uses a basket price for %s without dividing by the package weight", (basis) => {
+    document.body.innerHTML = loadTestCard("lenta", "basket-discounted-multiple").html;
+    const price = document.querySelector(".price-per-unit")!;
+    price.textContent = `1\u202f234,56 ₽ за ${basis}`;
+    parser.runAll("test");
+
+    const badge = document.querySelector(unitPrice);
+    expect(badge?.textContent).toBe("1235\u2009₽/1 кг");
+    expect(price.nextElementSibling).toBe(badge);
+
+    price.remove();
+    parser.runAll("test");
+    expect(document.querySelector(unitPrice)).toBeNull();
+  });
+
+  it("does not assume the package weight when the basket price basis is unknown", () => {
+    document.body.innerHTML = loadTestCard("lenta", "basket-discounted-multiple").html;
+    document.querySelector(".price-per-unit")!.textContent = "243,99 ₽ за порцию";
+    parser.runAll("test");
+
+    expect(document.querySelector(unitPrice)?.textContent).toBe("Нет инф.");
+  });
+
+  it.each([false, true])("places the desktop price below the availability with counter=%s", (counter) => {
+    document.body.innerHTML = counter ? loadTestCard("lenta", "product-desktop-in-basket").html : desktopProduct();
+    if (!counter) {
+      const section = document.querySelector(".add-to-cart-block")!;
+      const panel = document.createElement("lu-detail-card-price-block");
+      section.replaceWith(panel);
+      panel.append(section);
+    }
+    const panel = document.querySelector("lu-detail-card-price-block")!;
+    const stock = document.createElement("lu-availability-product-detail");
+    stock.textContent = "В наличии 15 шт";
+    panel.after(stock);
+    parser.runAll("test");
+
+    expect(stock.nextElementSibling?.matches(unitPrice)).toBe(true);
+    expect(stock.nextElementSibling?.textContent).toBe(counter ? "610\u2009₽/1 кг" : "105\u2009₽/1 кг");
+  });
+
+  it("lets the cart recommendation carousel grow without resizing another carousel", () => {
+    const slider = `<lu-products-slider-wrapper><div class="slider-block">
+      <lu-products-slider>${loadTestCard("lenta", "catalog-in-basket").html}</lu-products-slider>
+    </div></lu-products-slider-wrapper>`;
+    document.body.innerHTML = `<lu-cart-page><lu-recommended-products>${slider}</lu-recommended-products></lu-cart-page>
+      <lu-recommended-products>${slider}</lu-recommended-products>`;
+    parser.runAll("test");
+
+    const [basket, other] = document.querySelectorAll<HTMLElement>("lu-products-slider-wrapper");
+    expect(basket.style.maxHeight).toBe("none");
+    expect(basket.querySelector<HTMLElement>(".slider-block")?.style.height).toBe("auto");
+    expect(other.style.maxHeight).toBe("");
+  });
+
+  it("keeps the catalog badge below the stock when the counter replaces the main price", () => {
+    document.body.innerHTML = loadTestCard("lenta", "catalog-in-basket").html;
+    const footer = document.querySelector("lu-product-card-footer")!;
+    const counter = footer.querySelector("lu-card-product-counter")!;
+    const main = document.createElement("div");
+    main.innerHTML = priceBlock(priceDigits("234", "59"));
+    footer.prepend(main);
+    counter.remove();
+    parser.runAll("test");
+    const badge = footer.lastElementChild;
+    expect(badge?.textContent).toBe("469\u2009₽/1 кг");
+
+    main.replaceWith(counter);
+    parser.runAll("test");
+    expect(footer.lastElementChild).toBe(badge);
+    expect(footer.querySelectorAll(unitPrice)).toHaveLength(1);
+    expect(footer.lastElementChild?.previousElementSibling?.textContent).toBe("до 17 шт");
+
+    counter.replaceWith(main);
+    parser.runAll("test");
+    expect(footer.lastElementChild).toBe(badge);
+    expect(badge?.textContent).toBe("469\u2009₽/1 кг");
   });
 
   it("parses the separate rubles and kopecks without joining their text", () => {

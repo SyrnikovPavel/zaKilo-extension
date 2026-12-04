@@ -1,0 +1,6 @@
+{
+  "name": "catalog card with a counter reads the separate price per package",
+  "html": "<div class=\"product-card\" automation-id=\"productCard\"><div class=\"lu-product-card-name\" title=\"Творог, 500г\"><span automation-id=\"product-names\">Творог</span><span class=\"card-name_package\">500г</span></div><div class=\"product-position-price\"><lu-price-with-kopecks><span class=\"price\"><span>234</span><span class=\"kopecks\">59</span><span>₽ за 1 шт</span></span></lu-price-with-kopecks></div><lu-product-card-footer><lu-card-product-counter automation-id=\"catalog-listing-counter\"><div automation-id=\"goods-card-quantity\"><span class=\"custom-slot\"><lui-view-price automation-id=\"catalog-listing-counter-price\"><span automation-id=\"view-price-rubles\">469</span><span automation-id=\"view-price-kopecks\">18</span></lui-view-price></span><span class=\"meta\">2 шт</span></div></lu-card-product-counter><div class=\"max-amount\">до 17 шт</div></lu-product-card-footer></div>",
+  "expectedParsedPrice": 234.59,
+  "expectedUnitPrice": "469 ₽/1 кг"
+}

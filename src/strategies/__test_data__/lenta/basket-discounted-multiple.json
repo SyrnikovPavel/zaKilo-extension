@@ -1,0 +1,6 @@
+{
+  "name": "basket row uses the current package price instead of the two-pack total",
+  "html": "<lu-cart-item-card><div class=\"card\" automation-id=\"cart-goods-card\"><lu-cart-item-card-description class=\"is-desktop\"><a class=\"product-link\"><lu-product-card-name automation-id=\"cart-product-name\"><div class=\"product-name\">Овощи-гриль, <span>400г</span></div></lu-product-card-name></a><span class=\"price-per-unit\">243,99 ₽ за шт</span></lu-cart-item-card-description><lu-cart-item-card-quantity-and-price><div class=\"pricing\"><lu-cart-item-counter><span automation-id=\"goods-card-quantity\">2 шт</span></lu-cart-item-counter><lu-cart-item-price automation-id=\"product-prices\"><span class=\"item__price--sale\">487,98 ₽</span><span class=\"item__price--old crossed-out\">585,98 ₽</span></lu-cart-item-price></div></lu-cart-item-card-quantity-and-price></div></lu-cart-item-card>",
+  "expectedParsedPrice": 243.99,
+  "expectedUnitPrice": "610 ₽/1 кг"
+}

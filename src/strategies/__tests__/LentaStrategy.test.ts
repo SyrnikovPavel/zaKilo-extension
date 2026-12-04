@@ -1,9 +1,13 @@
 import { BaseParser } from "@/core/BaseParser";
 import { LentaStrategy } from "@/strategies";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadAllTestCards } from "../__test_data__/loadTestData";
 
 const unitPrice = '[data-testid="unit-price"]';
 const productPrice = '[automation-id="product-price"]';
+
+const realCards: { name: string; html: string; expectedParsedPrice: number; expectedUnitPrice: string }[] =
+  loadAllTestCards("lenta");
 
 function priceDigits(rubles: string, kopecks: string): string {
   return `<lui-view-price><div class="view-price-main">
@@ -50,9 +54,9 @@ function desktopProduct(mainPrice?: string): string {
   </lu-product-page-desktop>`;
 }
 
-function mobilePricePanel(): string {
+function mobilePricePanel(mainPrice?: string): string {
   return `<lu-detail-card-price-block-mobile>
-    <div automation-id="product-price-mobile-block"><div class="left-column">${priceBlock()}</div></div>
+    <div automation-id="product-price-mobile-block"><div class="left-column">${priceBlock(mainPrice)}</div></div>
   </lu-detail-card-price-block-mobile>`;
 }
 
@@ -62,6 +66,17 @@ describe("LentaStrategy via BaseParser.runAll", () => {
 
   afterEach(() => {
     document.body.replaceChildren();
+  });
+
+  it.each(realCards)("renders $name from the Lenta fixture", ({ html, expectedParsedPrice, expectedUnitPrice }) => {
+    document.body.innerHTML = html;
+    const card = document.querySelector<HTMLElement>(strategy.getCardSelector())!;
+
+    parser.runAll("fixture");
+
+    expect(strategy.parsePrice(card)).toBe(expectedParsedPrice);
+    expect(card.querySelector(unitPrice)?.textContent).toBe(expectedUnitPrice);
+    expect(document.querySelectorAll(unitPrice)).toHaveLength(1);
   });
 
   it("parses the separate rubles and kopecks without joining their text", () => {
@@ -213,7 +228,13 @@ describe("LentaStrategy via BaseParser.runAll", () => {
     ["Чеснок", "1 кг", "319", "99", "320\u2009₽/1 кг"],
     ["Филе", "0.5 кг", "197", "50", "395\u2009₽/1 кг"],
     ["Ролики", "1 шт", "1\u00a0599", "99", "1600\u2009₽/1 шт"],
+    ["Напиток", "1.5L", "53", "99", "36\u2009₽/1 л"],
+    ["Лампа", "1.5Lumen", "53", "99", "Нет инф."],
+    ["Десерт", "4*100Г", "207", "99", "520\u2009₽/1 кг"],
+    ["Десерт", "2*100г", "73", "99", "370\u2009₽/1 кг"],
     ["Кофе", "", "389", "99", "Нет инф."],
+    ["Пакеты для мусора 60 L, 20 шт", "", "600", "00", "30\u2009₽/1 шт"],
+    ["Перчатки хозяйственные, размер 9 L", "", "600", "00", "Нет инф."],
   ])("renders the expected badge for %s (%s)", (name, pack, rubles, kopecks, expected) => {
     document.body.innerHTML = `<lu-product-card>${catalogCard(name, pack, priceDigits(rubles, kopecks))}</lu-product-card>`;
 
@@ -248,6 +269,45 @@ describe("LentaStrategy via BaseParser.runAll", () => {
     parser.runAll("test");
 
     expect(document.querySelector(unitPrice)?.textContent).toBe(expected);
+  });
+
+  it("keeps the catalog badge below the stock notice in the card footer", () => {
+    document.body.innerHTML = `<div class="product-card" automation-id="productCard">
+      <span automation-id="product-names">Бананы, весовые</span>
+      ${positionPrice("Цена за 1 кг")}
+      <lu-product-card-footer>
+        <div class="product-card-footer-content">${priceBlock(priceDigits("163", "99"))}</div>
+      </lu-product-card-footer>
+    </div>`;
+    const footer = document.querySelector("lu-product-card-footer")!;
+
+    parser.runAll("test");
+    const badge = document.querySelector<HTMLElement>(unitPrice);
+    expect(badge?.textContent).toBe("164\u2009₽/1 кг");
+
+    footer.insertAdjacentHTML("beforeend", '<div class="max-amount">до 5 кг</div>');
+    parser.runAll("test");
+
+    expect(footer.querySelector(".max-amount")?.nextElementSibling).toBe(badge);
+    expect(badge?.style.alignSelf).toBe("flex-start");
+    expect(document.querySelectorAll(unitPrice)).toHaveLength(1);
+  });
+
+  it("uses footer layout when a previously rendered catalog price moves into the footer", () => {
+    document.body.innerHTML = catalogCard("Товар", "1 кг");
+    const card = document.body.firstElementChild!;
+    const price = card.querySelector("lu-product-card-price")!;
+    parser.runAll("test");
+    const badge = card.querySelector<HTMLElement>(unitPrice);
+
+    const footer = document.createElement("lu-product-card-footer");
+    card.append(footer);
+    footer.append(price);
+    parser.runAll("test");
+
+    expect(footer.lastElementChild).toBe(badge);
+    expect(badge?.style.alignSelf).toBe("flex-start");
+    expect(badge?.style.order).toBe("1");
   });
 
   it("ignores an old anchor card", () => {
@@ -296,12 +356,19 @@ describe("LentaStrategy via BaseParser.runAll", () => {
   });
 
   it.each([
-    ["product-main-price", "164\u2009₽/1 кг"],
-    ["product-old-price", "Нет инф."],
-  ])("only uses the per-kg suffix on the current desktop product price (%s)", (suffixParent, expected) => {
-    document.body.innerHTML = desktopProduct(priceDigits("163", "99"));
+    ["desktop", "product-main-price", "164\u2009₽/1 кг"],
+    ["desktop", "product-old-price", "Нет инф."],
+    ["mobile", "product-main-price", "164\u2009₽/1 кг"],
+    ["mobile", "product-old-price", "Нет инф."],
+  ])("only uses the per-kg suffix on the current %s product price (%s)", (layout, suffixParent, expected) => {
+    const price = priceDigits("163", "99");
+    document.body.innerHTML = layout === "desktop" ? desktopProduct(price) : `
+      <div class="site-main">
+        <lu-product-page-mobile><h1 automation-id="product-page-name-title"></h1></lu-product-page-mobile>
+        ${mobilePricePanel(price)}
+      </div>`;
     document.querySelector("h1")!.textContent = "Бананы, весовые";
-    const purchase = document.querySelector(".add-to-cart-block")!;
+    const purchase = document.querySelector(".add-to-cart-block, lu-detail-card-price-block-mobile")!;
     purchase
       .querySelector(`[automation-id="${suffixParent}"]`)!
       .insertAdjacentHTML("beforeend", '<span class="main-price-net">/ кг</span>');
@@ -331,6 +398,34 @@ describe("LentaStrategy via BaseParser.runAll", () => {
     expect(badge?.textContent).toBe("105\u2009₽/1 кг");
     expect(panel.querySelector(productPrice)?.nextElementSibling).toBe(badge);
     expect(badge?.style.fontSize).toBe("max(12px, 0.7vw)");
+  });
+
+  it.each([
+    ["desktop", "product-main-price", "/ 0.5 кг", "42\u2009₽/1 кг", "42\u2009₽/1 кг"],
+    ["mobile", "product-main-price", "/ 0.5 кг", "42\u2009₽/1 кг", "42\u2009₽/1 кг"],
+    ["desktop", "product-main-price", "/ кг", "21\u2009₽/1 кг", "21\u2009₽/1 кг"],
+    ["mobile", "product-main-price", "/ кг", "21\u2009₽/1 кг", "21\u2009₽/1 кг"],
+    ["desktop", "product-old-price", "/ 0.5 кг", "Нет инф.", "84\u2009₽/1 кг"],
+    ["mobile", "product-main-price", "/ 0.5 кг остаток", "Нет инф.", "84\u2009₽/1 кг"],
+  ])("uses only an explicit %s price denominator (%s %s)", (layout, suffixParent, suffix, expected, withPack) => {
+    const price = priceDigits("21", "");
+    document.body.innerHTML = layout === "desktop" ? desktopProduct(price) : `
+      <div class="site-main">
+        <lu-product-page-mobile><h1 automation-id="product-page-name-title"></h1></lu-product-page-mobile>
+        ${mobilePricePanel(price)}
+      </div>`;
+    const name = document.querySelector("h1")!;
+    name.textContent = "Лук репчатый, весовой";
+    const purchase = document.querySelector(".add-to-cart-block, lu-detail-card-price-block-mobile")!;
+    purchase.querySelector(`[automation-id="${suffixParent}"]`)!
+      .insertAdjacentHTML("beforeend", `<span class="main-price-net">${suffix}</span>`);
+
+    parser.runAll("test");
+    expect(purchase.querySelector(unitPrice)?.textContent).toBe(expected);
+
+    name.insertAdjacentHTML("beforeend", '<span class="product-package">250г</span>');
+    parser.runAll("test");
+    expect(purchase.querySelector(unitPrice)?.textContent).toBe(withPack);
   });
 
   it("waits for mobile product details if the price panel arrives first", () => {

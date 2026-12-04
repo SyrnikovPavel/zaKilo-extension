@@ -71,12 +71,15 @@ export class LentaStrategy extends ParserStrategy {
 
   private parseWeightText(text: string, exact = false): UnitLabel | null {
     const normalized = text.trim().toLowerCase().replace(/\s+/g, " ");
-    const match = normalized.match(/(?<![\d.,])(\d+(?: \d{3})*(?:[.,]\d+)?) *(кг|мл|гр|г|л|шт)(?![\p{L}\p{N}])/u);
+    const match = normalized.match(
+      /(?<![\d.,])(?:(\d+) *\* *)?(\d+(?: \d{3})*(?:[.,]\d+)?) *(кг|мл|гр|г|л|шт)(?![\p{L}\p{N}])/u,
+    );
     if (!match || (exact && match[0] !== normalized)) return null;
 
-    const amount = Number(match[1].replace(/ /g, "").replace(",", "."));
+    const [, count, value, unit] = match;
+    const amount = Number(value.replace(/ /g, "").replace(",", ".")) * Number(count ?? 1);
     if (!Number.isFinite(amount)) return null;
-    const converted = getConvertedUnit(amount, match[2]);
+    const converted = getConvertedUnit(amount, unit);
     return isUnitLabel(converted) ? converted : null;
   }
 
@@ -95,12 +98,26 @@ export class LentaStrategy extends ParserStrategy {
   }
 
   parseQuantity(cardEl: HTMLElement): UnitLabel | NoneUnitLabel {
+    if (cardEl.matches(`${desktopCard}, ${mobileCard}`)) {
+      const suffix = this.findMainPrice(cardEl)?.querySelector(":scope > .main-price-net")?.textContent;
+      const denominator = suffix?.trim().match(/^\/\s*(.*кг)$/i)?.[1];
+      const quantity = denominator && this.parseWeightText(denominator.replace(/^кг$/i, "1 кг"), true);
+      if (quantity) return quantity;
+    }
+
     const name = this.findName(cardEl);
     const isCatalog = cardEl.matches(catalogCard);
     const pack = isCatalog ? this.findOwn(cardEl, ".card-name_package") : name?.querySelector(".product-package");
     const title = name?.getAttribute("title") || name?.closest(".lu-product-card-name[title]")?.getAttribute("title");
-    const quantity =
-      this.parseWeightText(pack?.textContent ?? "") ?? this.parseWeightText(title || name?.textContent || "");
+    const packText = (pack?.textContent ?? "").trim()
+      .replace(/(\d)\s*l$/i, "$1 л")
+      .replace(/(\d)\s*пак\.?$/i, "$1 шт");
+    const meters = packText.match(/^(\d+(?:[.,]\d+)?)\s*м$/i)?.[1];
+    if (meters) {
+      const length = Number(meters.replace(",", "."));
+      if (Number.isFinite(length)) return getConvertedUnit(length, "м");
+    }
+    const quantity = this.parseWeightText(packText) ?? this.parseWeightText(title || name?.textContent || "");
     if (quantity) return quantity;
 
     if (isCatalog) {
@@ -108,9 +125,6 @@ export class LentaStrategy extends ParserStrategy {
       const pack = label?.match(/^Цена\s+за\s+(.+)$/is)?.[1];
       const providedQuantity = pack ? this.parseWeightText(pack, true) : null;
       if (providedQuantity) return providedQuantity;
-    } else if (cardEl.matches(desktopCard)) {
-      const suffix = this.findMainPrice(cardEl)?.querySelector(":scope > .main-price-net")?.textContent;
-      if (/^\/\s*кг$/i.test(suffix?.trim() ?? "")) return getConvertedUnit(1, "кг");
     }
 
     return { unitLabel: null, multiplier: null } as NoneUnitLabel;
@@ -129,14 +143,14 @@ export class LentaStrategy extends ParserStrategy {
   private renderBadge(cardEl: Element, text: string, backgroundColor: string): void {
     const priceBlock = this.findMainPrice(cardEl)?.parentElement;
     if (!priceBlock) throw new Error("Блок цены не найден");
+    const footer = priceBlock.closest("lu-product-card-footer");
+    const belowStock = footer !== null && cardEl.contains(footer);
     let badge = this.findBadge(cardEl);
     if (!badge) {
       badge = document.createElement("span");
       badge.setAttribute("data-testid", "unit-price");
       Object.assign(badge.style, {
         display: "inline-block",
-        marginLeft: "0.4em",
-        marginRight: "0.4em",
         color: "rgb(0, 0, 0)",
         padding: "2px",
         borderRadius: "4px",
@@ -144,10 +158,24 @@ export class LentaStrategy extends ParserStrategy {
         fontSize: "max(12px, 0.7vw)",
       });
     }
+    const sideMargin = belowStock ? "0px" : "0.4em";
+    if (badge.style.marginLeft !== sideMargin) {
+      Object.assign(badge.style, {
+        alignSelf: belowStock ? "flex-start" : "",
+        order: belowStock ? "1" : "",
+        marginTop: belowStock ? "2px" : "",
+        marginLeft: sideMargin,
+        marginRight: sideMargin,
+      });
+    }
     if (badge.textContent !== text) {
       badge.textContent = text;
       badge.style.backgroundColor = backgroundColor;
     }
-    if (priceBlock.nextElementSibling !== badge) priceBlock.after(badge);
+    if (belowStock) {
+      if (footer.lastElementChild !== badge) footer.append(badge);
+    } else if (priceBlock.nextElementSibling !== badge) {
+      priceBlock.after(badge);
+    }
   }
 }

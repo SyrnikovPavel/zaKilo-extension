@@ -1,0 +1,7 @@
+{
+  "name": "Весовые бананы в широком окне",
+  "source": "https://lenta.com/product/banany-ves-11230/",
+  "html": "<lu-product-page-desktop automation-id=\"product-details-desktop-info\"><lu-product-page-name-new size=\"L\"><h1 automation-id=\"product-page-name-title\" class=\"title\"><span>Бананы, весовые</span></h1></lu-product-page-name-new><section class=\"add-to-cart-block\"><div class=\"product-card-price-wrapper\"><lu-product-card-price size=\"L\"><lu-price-with-badge size=\"L\"><div automation-id=\"product-price\" class=\"product-price\"><span automation-id=\"product-main-price\" class=\"main-price\"><lui-view-price size=\"L\" appearance=\"primaryPrice\"><div automation-id=\"view-price\" class=\"view-price\"><div class=\"view-price-main\"><span automation-id=\"view-price-rubles\" class=\"view-price-rubles\">163</span><span automation-id=\"view-price-kopecks\" class=\"view-price-kopecks\">99</span><span class=\"view-price-currency\">₽</span></div></div></lui-view-price><span class=\"main-price-net\">/ кг</span></span></div></lu-price-with-badge></lu-product-card-price></div></section></lu-product-page-desktop>",
+  "expectedParsedPrice": 163.99,
+  "expectedUnitPrice": "164 ₽/1 кг"
+}

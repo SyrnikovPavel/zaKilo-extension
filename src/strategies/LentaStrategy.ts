@@ -5,6 +5,7 @@ import { getConvertedUnit, roundNumber } from "@/utils/converters";
 const catalogCard = 'div.product-card[automation-id="productCard"]';
 const desktopCard = 'lu-product-page-desktop[automation-id="product-details-desktop-info"]';
 const mobileCard = "lu-detail-card-price-block-mobile";
+const sliderLayout = "zakilo-lenta-slider";
 const basketCard = '[automation-id="cart-goods-card"]';
 const catalogName = '[automation-id="product-names"]';
 const productName = 'h1[automation-id="product-page-name-title"]';
@@ -226,11 +227,27 @@ export class LentaStrategy extends ParserStrategy {
     const slider = cardEl.closest("lu-products-slider-wrapper > .slider-block > lu-products-slider");
     const block = slider?.parentElement;
     const wrapper = block?.parentElement;
-    if (!block || !wrapper || !(cardEl instanceof HTMLElement)) return;
+    if (!slider || !block || !wrapper) return;
 
-    // Both the carousel and the card need room for the badge below the stock.
+    // Let the tallest slide size the row and pass its height through the card wrappers.
     if (wrapper.style.maxHeight !== "none") wrapper.style.maxHeight = "none";
     if (block.style.height !== "auto") block.style.height = "auto";
-    if (cardEl.style.height !== "auto") cardEl.style.height = "auto";
+    if (!slider.classList.contains(sliderLayout)) slider.classList.add(sliderLayout);
+
+    if (!document.getElementById(sliderLayout)) {
+      const style = document.createElement("style");
+      style.id = sliderLayout;
+      const scope = `lu-products-slider.${sliderLayout}`;
+      style.textContent = `
+        ${scope} .slider-content { align-items: stretch; }
+        ${scope} :is(.slider-item, .product-slide, lu-product-card-slot, lu-product-slider-card) {
+          display: flex;
+          align-items: stretch;
+          height: auto;
+        }
+        ${scope} ${catalogCard} { height: auto; }
+      `;
+      document.head.append(style);
+    }
   }
 }

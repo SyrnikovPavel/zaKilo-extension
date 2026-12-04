@@ -120,21 +120,34 @@ describe("LentaStrategy via BaseParser.runAll", () => {
     expect(stock.nextElementSibling?.textContent).toBe(counter ? "610\u2009₽/1 кг" : "105\u2009₽/1 кг");
   });
 
-  it.each(["lu-cart-page", "main"])("lets the carousel and its product cards grow in %s", (parent) => {
-    const slider = `<lu-products-slider-wrapper><div class="slider-block">
-      <lu-products-slider>${loadTestCard("lenta", "catalog-in-basket").html}</lu-products-slider>
-    </div></lu-products-slider-wrapper>`;
+  it.each(["lu-cart-page", "main"])("stretches every card in the same carousel in %s", (parent) => {
+    const inBasket = loadTestCard("lenta", "catalog-in-basket").html;
+    const slide = (html: string) => `<div class="slider-item"><div class="product-slide">
+      <lu-product-card-slot><lu-product-slider-card>${html}</lu-product-slider-card></lu-product-card-slot>
+    </div></div>`;
+    const noPrice = catalogCard("Товар без цены", "", "");
+    const slider = `<lu-products-slider-wrapper><div class="slider-block"><lu-products-slider>
+      <div class="slider-content">${slide(inBasket)}${slide(noPrice)}</div>
+    </lu-products-slider></div></lu-products-slider-wrapper>`;
     document.body.innerHTML = `<${parent}><lu-recommended-products>${slider}</lu-recommended-products></${parent}>
-      <lu-products-slider-wrapper><div class="slider-block"><lu-products-slider></lu-products-slider></div></lu-products-slider-wrapper>
-      ${loadTestCard("lenta", "catalog-in-basket").html}`;
+      <lu-products-slider-wrapper><div class="slider-block"><lu-products-slider>
+        <div class="slider-content">${slide(noPrice)}</div>
+      </lu-products-slider></div></lu-products-slider-wrapper>
+      ${inBasket}`;
     parser.runAll("test");
 
     const [carousel, other] = document.querySelectorAll<HTMLElement>("lu-products-slider-wrapper");
     expect(carousel.style.maxHeight).toBe("none");
     expect(carousel.querySelector<HTMLElement>(".slider-block")?.style.height).toBe("auto");
-    expect(carousel.querySelector<HTMLElement>(".product-card")?.style.height).toBe("auto");
+    const track = carousel.querySelector(".slider-content")!;
+    expect(getComputedStyle(track).alignItems).toBe("stretch");
+    expect([...track.querySelectorAll(".slider-item, .product-slide, lu-product-card-slot, lu-product-slider-card")]
+      .map((el) => getComputedStyle(el).display)).toEqual(Array(8).fill("flex"));
+    expect([...track.querySelectorAll(".product-card")].map((el) => getComputedStyle(el).height)).toEqual(["auto", "auto"]);
+    expect(track.querySelectorAll(unitPrice)).toHaveLength(1);
     expect(carousel.querySelector<HTMLElement>("lu-products-slider")?.style.overflow).toBe("");
     expect(other.style.maxHeight).toBe("");
+    expect(getComputedStyle(other.querySelector(".slider-item")!).display).toBe("block");
     expect(document.querySelector<HTMLElement>("body > .product-card")?.style.height).toBe("");
   });
 

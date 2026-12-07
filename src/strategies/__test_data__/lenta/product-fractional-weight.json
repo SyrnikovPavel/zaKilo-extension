@@ -1,0 +1,8 @@
+{
+  "name": "Лук с ценой за 0.5 кг",
+  "source": "https://lenta.com/product/luk-repchatyjj-ves-1kg-303640/",
+  "note": "Фрагмент карточки весового товара приведён к подтверждённым на сайте значениям товара, цены и знаменателя.",
+  "html": "<lu-product-page-desktop automation-id=\"product-details-desktop-info\"><lu-product-page-name-new size=\"L\"><h1 automation-id=\"product-page-name-title\" class=\"title\">Лук репчатый, весовой</h1></lu-product-page-name-new><section class=\"add-to-cart-block\"><div class=\"product-card-price-wrapper\"><lu-product-card-price size=\"L\"><lu-price-with-badge size=\"L\"><div automation-id=\"product-price\" class=\"product-price\"><span automation-id=\"product-main-price\" class=\"main-price\"><lui-view-price size=\"L\" appearance=\"primaryPrice\"><div automation-id=\"view-price\" class=\"view-price\"><div class=\"view-price-main\"><span automation-id=\"view-price-rubles\" class=\"view-price-rubles\">21</span><span automation-id=\"view-price-kopecks\" class=\"view-price-kopecks\"></span><span class=\"view-price-currency\">₽</span></div></div></lui-view-price><span class=\"main-price-net\">/ 0.5 кг</span></span></div></lu-price-with-badge></lu-product-card-price></div></section></lu-product-page-desktop>",
+  "expectedParsedPrice": 21,
+  "expectedUnitPrice": "42 ₽/1 кг"
+}

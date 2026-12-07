@@ -5,14 +5,13 @@
   "expectedNoneUnitPrice": {
     "text": "Нет инф.",
     "styles": {
-      "display": "inline-block",
-      "marginLeft": "0.5em",
+      "display": "block",
       "color": "rgb(0, 0, 0)",
-      "background": "var(--accent-color,rgba(0, 69, 198, 0.13)) var(--accent-color,rgba(0, 69, 198, 0.13))",
+      "background": "var(--accent-color, rgba(0, 69, 198, 0.13)) var(--accent-color, rgba(0, 69, 198, 0.13))",
       "padding": "2px 6px",
       "borderRadius": "4px",
       "fontWeight": "900",
-      "fontSize": "calc(0.95vw)"
+      "fontSize": "12px"
     }
   }
 }

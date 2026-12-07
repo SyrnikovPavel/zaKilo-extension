@@ -2,114 +2,168 @@ import { ParserStrategy } from "@/core/ParserStrategy";
 import type { NoneUnitLabel, UnitLabel } from "@/types/IStrategy";
 import { getConvertedUnit, roundNumber } from "@/utils/converters";
 
+const quantity = String.raw`(\d+(?:[.,]\d+)?|[.,]\d+)\s*(тб|tb|гб|gb|мб|mb|кг|гр|г|мл|л|шт|метров|метра|метр|м)`;
+// Не считать «м» в «мес.» или «м.д.ж.» и «ГБ» в «Гбит» отдельными единицами.
+const unitEnd = String.raw`(?![\p{L}\p{N}]|(?<=м)\.\p{L})`;
+const quantityPattern = new RegExp(String.raw`${quantity}(?:\.?\s*[xх×*]\s*${quantity})?${unitEnd}`, "iu");
+const detailSale = '[data-widget="webSale"]';
+const detailColumn = '[data-widget="webStickyColumn"]';
+const detailCard = `${detailColumn}, ${detailSale}:not(${detailColumn} *)`;
+const detailPrice = '[data-widget="webPrice"]';
+const detailActions =
+  '[data-widget="webPriceDecreasedCompact"], [data-widget="webInstallmentPurchase"], [data-widget="foundCheaperText"], [data-widget="webAddToCart"]';
+const cartRow = '[data-widget="cartSplit"] > div';
+
 export class OzonStrategy extends ParserStrategy {
   constructor() {
     super();
     this.strategyName = "Ozon";
     this.selectors = {
-      card: '[class*="tile-root"]',
+      card: `[class*="tile-root"], ${detailCard}, ${cartRow}`,
       price: '[class*="tsHeadline500Medium"]',
       name: '[class*="tsBody500Medium"]',
       unitPrice: '[data-testid="unit-price"]',
     };
   }
 
+  private getName(cardEl: HTMLElement): Element | null {
+    if (cardEl.matches(detailCard)) {
+      return cardEl.ownerDocument.querySelector('[data-widget="webProductHeading"] h1');
+    }
+
+    return cardEl.querySelector(cardEl.matches(cartRow) ? ".tsCompact500Medium" : this.selectors.name);
+  }
+
+  private getPrice(cardEl: HTMLElement): Element | null {
+    if (cardEl.matches(detailCard)) {
+      // Ozon can remove the webPrice marker when it hydrates the purchase block.
+      const sale = cardEl.querySelector(detailSale) ?? cardEl;
+      const widget = sale.querySelector(detailPrice);
+      const actions = widget ? null : sale.querySelector(detailActions);
+      if (!widget && !actions) return null;
+
+      const prices = Array.from(
+        (widget ?? sale).querySelectorAll(`.tsHeadline600Large, ${this.selectors.price}`),
+      ).filter(
+        (el) =>
+          /^\d[\d\s.,]*₽$/.test(el.textContent?.trim() ?? "") &&
+          (!actions || el.compareDocumentPosition(actions) === Node.DOCUMENT_POSITION_FOLLOWING),
+      );
+      return prices.find((el) => el.classList.contains("tsHeadline600Large")) ?? prices[0] ?? null;
+    }
+
+    return cardEl.querySelector(cardEl.matches(cartRow) ? ".tsHeadline400Small" : this.selectors.price);
+  }
+
+  shouldProcess(cardEl: HTMLElement): boolean {
+    // Ozon can replace the source price without removing our sibling badge.
+    return Boolean((this.getPrice(cardEl) && this.getName(cardEl)) || cardEl.querySelector(this.selectors.unitPrice));
+  }
+
+  process(cardEl: HTMLElement): void {
+    if (!this.getPrice(cardEl) || !this.getName(cardEl)) {
+      cardEl.querySelector(this.selectors.unitPrice)?.remove();
+      return;
+    }
+
+    super.process(cardEl);
+  }
+
   parsePrice(cardEl: HTMLElement): number {
-    const priceString = cardEl.querySelector(this.selectors.price)?.textContent;
+    const priceString = this.getPrice(cardEl)?.textContent;
     this.log("parsed price text", priceString);
     const num = priceString?.replace(/[^\d,.]/g, "").replace(",", ".") ?? "";
     const v = parseFloat(num);
     if (isNaN(v)) throw new Error("cannot parse price: " + priceString);
-    return v;
+    if (!cardEl.matches(cartRow)) return v;
+
+    const count = Number(cardEl.querySelector<HTMLInputElement>("input.tsBodyNumeric400Small")?.value ?? 1);
+    if (!Number.isInteger(count) || count < 1) throw new Error("cannot parse cart quantity");
+    return v / count;
   }
 
   parseQuantity(cardEl: HTMLElement): UnitLabel | NoneUnitLabel {
-    const nameText = cardEl.querySelector(this.selectors.name)?.textContent?.trim() ?? "";
-    // Единицы трёх типов, чтобы не путать с «соседними» обозначениями в названии:
-    //  • объём данных (накопители): тб/гб/мб + латиница; (?!ит) отсекает скорость
-    //    интерфейса «6 Гбит/с», иначе ёмкость спуталась бы с гигабитами;
-    //  • метраж (трубы, кабель): длина в метрах, диаметр и стенка — в мм, поэтому
-    //    м(?![мб]) отсекает «мм» и «Мбит»;
-    //  • вес/объём: граммы г(?!б), чтобы одиночное «г» не цеплялось за «Гбит/ГБ».
-    // Цифровые единицы стоят раньше г/м: при разборе важен порядок альтернатив.
-    const regex =
-      /([\d.,]+)\s*(тб|tb|гб(?!ит)|gb|мб(?!ит)|mb|кг|гр|г(?!б)|мл|л|шт|метров|метра|метр|м(?![мб]))/i;
-    const match = nameText.match(regex);
-
+    const nameText = this.getName(cardEl)?.textContent?.trim() ?? "";
+    const match = nameText.match(quantityPattern);
     if (!match) return { unitLabel: null, multiplier: null } as NoneUnitLabel;
 
-    const value = parseFloat(match[1].replace(",", "."));
-    const unit = match[2].toLowerCase();
+    const [matchedText, firstValue, firstUnit, secondValue, secondUnit] = match;
+    const value = Number(firstValue.replace(",", "."));
+    const unit = firstUnit.toLowerCase();
+    const nextUnit = secondUnit?.toLowerCase();
 
-    // Название — свободный текст продавца, формат непредсказуем. Поэтому учитываем
-    // мультипак только по однозначному сигналу: множитель ("х"/"x"/"×"/"*") + число + "шт",
-    // напр. "800 гр. х 6 шт." → вес одной упаковки умножаем на количество.
-    // Глиф обязателен: он отделяет настоящий мультипак ("800 г х 6 шт") от случая, когда
-    // итог уже указан, а разбивка в скобках ("4,8 кг (6 шт. по 800 г)") — там умножать нельзя.
-    // Штучные товары (unit === "шт") не трогаем: там количество и так в цене за штуку.
-    const packMatch = unit !== "шт" ? nameText.match(/[xXхХ×*]\s*(\d+)\s*шт/) : null;
-    const count = packMatch ? parseInt(packMatch[1], 10) : 1;
+    if (unit === "шт" && nextUnit && nextUnit !== "шт" && /^\d+$/.test(firstValue)) {
+      return getConvertedUnit(value * Number(secondValue.replace(",", ".")), nextUnit);
+    }
+    if (unit !== "шт" && nextUnit === "шт" && /^\d+$/.test(secondValue)) {
+      return getConvertedUnit(value * Number(secondValue), unit);
+    }
 
-    return getConvertedUnit(value * count, unit);
+    // shortcut: хвост без множителя только для ≤1000 мл или короткого «1 л, N шт», расширять по подтверждённым карточкам.
+    if (!nextUnit && ((unit === "мл" && value <= 1000) || (unit === "л" && value === 1))) {
+      const rest = nameText.slice(match.index! + matchedText.length).trimStart();
+      const tail = rest.match(/(?<!\d),\s*([1-9]\d*)\s*шт\.?$/iu);
+      if (tail && (tail.index === 0 || (unit === "мл" && !quantityPattern.test(rest.slice(0, tail.index))))) {
+        return getConvertedUnit(value * Number(tail[1]), unit);
+      }
+    }
+
+    return getConvertedUnit(value, unit);
   }
 
   renderUnitPrice(cardEl: HTMLElement, unitPrice: number, unitLabel: string): void {
-    const wrapper = cardEl.querySelector(this.selectors.price)?.closest("div");
-
-    if (!wrapper) {
-      throw new Error("wrapper for price not found");
-    }
-
-    const fz = "calc(0.95vw)";
-    wrapper.style.fontSize = fz;
-    // @ts-expect-error
-    wrapper.parentElement.style.fontSize = fz;
-
-    wrapper.querySelectorAll(this.selectors.unitPrice).forEach((el: Element) => el.remove());
-
-    const span = document.createElement("span");
-    span.setAttribute("data-testid", "unit-price");
-    span.textContent = `${roundNumber(unitPrice, 0)}\u2009₽ за ${unitLabel}`;
-    Object.assign(span.style, {
-      display: "inline-block",
-      marginLeft: "0.5em",
-      color: "#000",
-      background: "var(--accent-color, #00C66A20)",
-      padding: "2px 6px",
-      borderRadius: "4px",
-      fontWeight: "900",
-      fontSize: fz,
-    });
-    wrapper.appendChild(span);
+    this.renderBadge(cardEl, `${roundNumber(unitPrice, 0)}\u2009₽ за ${unitLabel}`, "#00C66A20");
   }
 
   renderNoneUnitPrice(cardEl: HTMLElement): void {
-    const wrapper = cardEl.querySelector(this.selectors.price)?.closest("div");
+    this.renderBadge(cardEl, "Нет инф.", "rgba(0, 69, 198, 0.13)");
+  }
 
-    if (!wrapper) {
-      throw new Error("wrapper for price not found");
+  private renderBadge(cardEl: HTMLElement, text: string, background: string): void {
+    const name = this.getName(cardEl);
+    const sale = cardEl.matches(detailCard) ? (cardEl.querySelector(detailSale) ?? cardEl) : null;
+    const boundary = sale ? sale.querySelector(detailActions) : name;
+    let priceBlock = boundary ? this.getPrice(cardEl)?.closest("div") : sale?.querySelector(detailPrice);
+    if (!priceBlock || !name) return;
+
+    // Keep the badge outside the native price row: tiles clip it and product pages replace it.
+    if (boundary) {
+      while (
+        priceBlock.parentElement &&
+        priceBlock.parentElement !== cardEl &&
+        !priceBlock.parentElement.contains(boundary)
+      ) {
+        priceBlock = priceBlock.parentElement;
+      }
     }
 
-    const fz = "calc(0.95vw)";
-    wrapper.style.fontSize = fz;
-    // @ts-expect-error
-    wrapper.parentElement.style.fontSize = fz;
+    let badge = cardEl.querySelector<HTMLElement>(this.selectors.unitPrice);
+    if (!badge) {
+      badge = cardEl.ownerDocument.createElement("div");
+      badge.dataset.testid = "unit-price";
+      Object.assign(badge.style, {
+        display: "block",
+        width: "fit-content",
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        overflowWrap: "anywhere",
+        color: "#000",
+        padding: "2px 6px",
+        borderRadius: "4px",
+        fontWeight: "900",
+        fontSize: "12px",
+        lineHeight: "16px",
+      });
+    }
+    if (badge.textContent !== text) {
+      badge.textContent = text;
+      badge.style.background = `var(--accent-color, ${background})`;
+    }
 
-    wrapper.querySelectorAll(this.selectors.unitPrice).forEach((el: Element) => el.remove());
-
-    const span = document.createElement("span");
-    span.setAttribute("data-testid", "unit-price");
-    span.textContent = "Нет инф.";
-    Object.assign(span.style, {
-      display: "inline-block",
-      marginLeft: "0.5em",
-      color: "#000",
-      background: "var(--accent-color,rgba(0, 69, 198, 0.13))",
-      padding: "2px 6px",
-      borderRadius: "4px",
-      fontWeight: "900",
-      fontSize: fz,
-    });
-    wrapper.appendChild(span);
+    if (cardEl.matches(cartRow) || (boundary && priceBlock.contains(boundary))) {
+      if (priceBlock.lastElementChild !== badge) priceBlock.append(badge);
+    } else if (priceBlock.nextElementSibling !== badge) {
+      priceBlock.after(badge);
+    }
   }
 }

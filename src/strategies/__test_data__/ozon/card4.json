@@ -9,14 +9,13 @@
     "price": 107,
     "label": "1 л",
     "styles": {
-      "display": "inline-block",
-      "marginLeft": "0.5em",
+      "display": "block",
       "color": "rgb(0, 0, 0)",
       "background": "var(--accent-color, #00C66A20) var(--accent-color, #00C66A20)",
       "padding": "2px 6px",
       "borderRadius": "4px",
       "fontWeight": "900",
-      "fontSize": "calc(0.95vw)"
+      "fontSize": "12px"
     }
   }
 }
